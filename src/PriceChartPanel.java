@@ -5,7 +5,15 @@ import java.util.Map;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 
-
+/**
+ * A small custom-drawn line chart, built with plain Graphics2D instead of
+ * an external charting library (avoids extra dependencies, and shows an
+ * understanding of how basic custom rendering works in Swing).
+ *
+ * This panel only READS the data it's given when repaint happens - it
+ * never touches background threads itself. Whoever calls setData() must
+ * do so on the EDT (which StockDashboard already guarantees).
+ */
 public class PriceChartPanel extends JPanel {
 
     private static final Color[] LINE_COLORS = {
@@ -20,7 +28,10 @@ public class PriceChartPanel extends JPanel {
         setBackground(Color.WHITE);
         setPreferredSize(new Dimension(400, 200));
     }
-    
+
+    /**
+     * Replace the chart's data. Call this from the EDT only.
+     */
     public void setData(List<StockQuote> quotes) {
         Map<String, List<Double>> grouped = new LinkedHashMap<>();
         for (StockQuote q : quotes) {
@@ -45,6 +56,15 @@ public class PriceChartPanel extends JPanel {
             g2.drawString("No data yet - start the feed to see the chart", padding, height / 2);
             return;
         }
+
+        // Each symbol is scaled using its OWN min/max, not a shared one.
+        // AAPL trades around $170 and GOOG around $2800 - if they shared one
+        // scale, GOOG's absolute size would dwarf AAPL's, and both lines'
+        // actual price movements (a few dollars of wiggle) would look flat.
+        // Scaling each line independently means every line uses the full
+        // height of the chart to show ITS OWN ups and downs clearly - we
+        // care about the shape/trend of each stock, not comparing their
+        // raw dollar values against each other on one axis.
         int colorIndex = 0;
         int legendY = 15;
         for (Map.Entry<String, List<Double>> entry : seriesData.entrySet()) {
@@ -61,7 +81,7 @@ public class PriceChartPanel extends JPanel {
                     seriesMax = Math.max(seriesMax, v);
                 }
                 if (seriesMin == seriesMax) {
-                    seriesMax = seriesMin + 1; 
+                    seriesMax = seriesMin + 1; // avoid divide-by-zero if the price never moved
                 }
 
                 int[] xPoints = new int[n];
